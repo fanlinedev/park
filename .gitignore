@@ -38,6 +38,13 @@ ScaffoldingReadMe.txt
 
 # dotenv environment variables file
 .env
+.env.*
+!.env.example
+
+# Local IDE settings
+.vs/
+.idea/
+*.user
 
 # Others
 ~$*
