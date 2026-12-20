@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 using PracticeApi.Contracts;
+using PracticeApi.Services;
 
 namespace PracticeApi.Controllers;
 
@@ -23,33 +24,39 @@ public class Product
     }
 }
 
+public class Stats
+{
+    public int totalCount {get; set;}
+    public int totalStock {get; set;}
+    public decimal avgPrice {get; set;}
+    public decimal maxPrice {get;set;}
+
+    public Stats(int totalcount, int totalstock, decimal avgprice, decimal maxprice)
+    {
+        totalCount = totalcount;
+        totalStock = totalstock;
+        avgPrice = avgprice;
+        maxPrice = maxprice;
+    }
+}
+
 
 
 [ApiController]
 [Route("api/products")]
 public class ProductController : ControllerBase
 {
-    private static readonly List<Product> _products = new()
-    {
-        new(1, "Мышь", 1200m, 15),
-        new(2, "Клавиатура", 2500m, 8),
-        new(3, "Монитор", 15990m, 4),
-        new(4, "Наушники", 3490m, 12),
-        new(5, "Микрофон", 2190m, 0),
-        new(6, "Веб-камера", 1890m, 6),
-        new(7, "Коврик для мыши", 499.90m, 20),
-        new(8, "USB-накопитель", 790m, 10),
-        new(9, "Кабель HDMI", 650m, 1),
-        new(10, "Колонки", 2790m, 5)
-    };
+    private readonly IProductService _service;
+
+    public ProductController(IProductService service) => _service = service;
 
     [HttpGet]
-    public ActionResult<IEnumerable<Product>> GetAll() => Ok(_products);
+    public ActionResult<IEnumerable<Product>> GetAll() => Ok(_service.GetAll());
 
     [HttpGet("{id:int}")]
     public ActionResult<Product> GetById(int id)
     {
-        var prod = _products.FirstOrDefault(x => x.Id == id);
+        var prod = _service.GetById(id);
         if (prod is null)
             return NotFound("Нет продукта йоу");
         
@@ -59,9 +66,7 @@ public class ProductController : ControllerBase
     [HttpPost]
     public ActionResult<Product> CreateProduct([FromBody] CreateProductRequest req)
     {
-        var nextId = _products.Count == 0 ? 1 : _products.Max(x => x.Id) + 1;
-        var product = new Product(nextId, req.Name, req.Price, req.Stock);
-        _products.Add(product);
+        var product = _service.CreateProduct(req.Name,req.Price,req.Stock);
 
         return CreatedAtAction(nameof(GetById), new { id = product.Id }, product);
     }
@@ -69,24 +74,43 @@ public class ProductController : ControllerBase
     [HttpPut("{id:int}")]
     public ActionResult<Product> UpdateProduct(int id, [FromBody] UpdateProductRequest req)
     {
-        var product = _products.FirstOrDefault(x => x.Id == id);
+        var product = _service.UpdateProduct(id,req.Name,req.Price,req.Stock);
+
         if (product is null)
             return NotFound("Нет продукта йоу");
-        
-        product.Name = req.Name;
-        product.Price = req.Price;
-        product.Stock = req.Stock;
 
         return Ok(product);
+    }
+
+    [HttpPost("{id:int}/buy")]
+    public ActionResult<Product> BuyProduct(int id, [FromBody] BuyProductRequest req)
+    {
+        var product = _service.BuyProduct(id,req.Quantity);
+        return product.Status switch
+        {
+            BuyProductStatus.Success => Ok(product.Product),
+            BuyProductStatus.ProductNotFound => NotFound("Нет продукта йоу"),
+            BuyProductStatus.InvalidQuantity => BadRequest("Кол-во меньше или равно 0"),
+            BuyProductStatus.InsufficientStock => Conflict("Нету столько товара"),
+            _ => StatusCode(500)
+        };
+    }
+
+    [HttpGet("stats")]
+    public ActionResult<Stats> StatsProduct()
+    {
+        var stats = _service.StatsProduct();
+        return Ok(stats);
     }
 
     [HttpDelete("{id:int}")]
     public ActionResult DeleteProduct(int id)
     {
-        if (_products.Find(x => x.Id == id) is null)
+        bool del = _service.DeleteProduct(id);
+        
+        if (!del)
             return NotFound("Не найден продукт йоу");
 
-        _products.RemoveAll(x => x.Id == id);
         return NoContent();
     }
 }
